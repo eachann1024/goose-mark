@@ -2,7 +2,7 @@
 
 ## 构建
 
-- 验收通过后执行 `bun run build`。
+- 改动代码后执行 `bun run build`。uTools 用 `dist/`，ZTools 发布须带上构建同步的 `app/`。
 
 ## 提交与推送
 
