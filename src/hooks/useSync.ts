@@ -1,4 +1,4 @@
-import { create } from 'zustand'
+import { createSelectorStore } from '@/lib/createSelectorStore'
 import { syncBookmarkLocations } from '@/hooks/useImportExport'
 import { useBookmarkStore, TRASH_GROUP_ID } from '@/stores/bookmark'
 import { utoolsStorage } from '@/lib/utoolsStorage'
@@ -192,7 +192,7 @@ const persistSyncState = (state: SyncState): void => {
   utoolsStorage.setItem(SYNC_STATE_STORAGE_KEY, JSON.stringify(payload))
 }
 
-export const useSync = create<SyncState>((set, get) => {
+export const useSync = createSelectorStore<SyncState>((set, get) => {
   const persisted = loadPersistedSyncState()
 
   const enqueueForShare = (shareId: string, item: SyncItem) => {

@@ -1,4 +1,4 @@
-import { create } from 'zustand'
+import { createSelectorStore } from '@/lib/createSelectorStore'
 import { runAICreate, type AICreateEvent, type AICreatePath } from '@/services/aiCreate'
 import type { BookmarkLocation, IconSource } from '@/types/bookmark'
 
@@ -45,7 +45,7 @@ const EMPTY: AISaveData = {
   error: null
 }
 
-export const useAISaveSession = create<AISaveSessionState>((set, get) => ({
+export const useAISaveSession = createSelectorStore<AISaveSessionState>((set, get) => ({
   ...EMPTY,
   sessionId: 0,
   input: '',

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import confetti, { type Options } from 'canvas-confetti'
 import { AnimatePresence, LayoutGroup, motion, useAnimate, useReducedMotion, type Transition } from 'motion/react'
+import { useShallow } from 'zustand/react/shallow'
 import { iconToDisplayUrl } from '@/services/iconCache'
 import { AI_SAVE_STEPS, startAISave, useAISaveSession, type AISaveStep } from '@/stores/aiSaveSession'
 import type { BookmarkLocation, IconSource } from '@/types/bookmark'
@@ -412,7 +413,20 @@ const LAYER_COUNT = 5
 
 function SessionView({ onBack, onJump }: { onBack: () => void; onJump: (loc: BookmarkLocation) => void }) {
   const reduced = !!useReducedMotion()
-  const s = useAISaveSession()
+  const s = useAISaveSession(useShallow((st) => ({
+    url: st.url,
+    icon: st.icon,
+    searched: st.searched,
+    rejected: st.rejected,
+    title: st.title,
+    description: st.description,
+    path: st.path,
+    location: st.location,
+    error: st.error,
+    input: st.input,
+    phase: st.phase,
+    step: st.step
+  })))
   const variant = useMemo(() => ICON_VARIANTS[Math.floor(Math.random() * ICON_VARIANTS.length)], [])
   const iconSrc = useIconSource(s.icon)
   const letter = useMemo(() => {

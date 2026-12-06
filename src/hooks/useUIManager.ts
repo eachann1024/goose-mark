@@ -1,11 +1,11 @@
-import { create } from 'zustand'
+import { createSelectorStore } from '@/lib/createSelectorStore'
 
 /**
  * 统一的 UI 状态管理（React / Zustand 版）
  * --------------------------------------------------------------------------
  * 整合 Tooltip、Toast、Dialog 等全局 UI 状态。旧版 Vue 用模块级 ref 共享，
  * React 等价做法是用一个模块级 Zustand store 承载共享状态，组件用
- * useUIManager() 订阅。纯 UI 反馈逻辑。
+ * useUIManager(selector) 订阅。纯 UI 反馈逻辑。
  */
 
 // ============ Toast 类型 ============
@@ -116,7 +116,7 @@ interface UIManagerState {
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 
-export const useUIManager = create<UIManagerState>((set, get) => ({
+export const useUIManager = createSelectorStore<UIManagerState>((set, get) => ({
   tooltipProviderKey: 0,
   isTooltipEnabled: true,
   toastState: {
