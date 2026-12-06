@@ -65,7 +65,7 @@ export const flushBookmarkUsage = (): void => {
     const docId = isUToolsDbAvailable() ? getUsageDocId() : null
     if (docId) {
       const result = putDocWithRetry(docId, cache)
-      if (result.ok === false) return
+      if (!result.ok) return
     } else {
       window.localStorage.setItem(USAGE_LOCAL_KEY, JSON.stringify(cache))
     }

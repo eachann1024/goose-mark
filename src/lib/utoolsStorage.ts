@@ -58,7 +58,7 @@ export const utoolsStorage = {
 
     if (isUToolsDbAvailable()) {
       const result = putDocWithRetry(storageDocId(key), { value: legacy, updatedAt: Date.now() } satisfies StorageDoc)
-      if (result.ok === true && !result.error) cleanupLegacyValue(key)
+      if (result.ok) cleanupLegacyValue(key)
     }
 
     return legacy
@@ -70,7 +70,7 @@ export const utoolsStorage = {
       return false
     }
     const result = putDocWithRetry(storageDocId(key), { value, updatedAt: Date.now() } satisfies StorageDoc)
-    if (result.ok !== true || result.error) {
+    if (!result.ok) {
       console.error(`[utoolsStorage] ${key} 写入失败`, result.error)
       return false
     }

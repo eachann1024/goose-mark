@@ -13,6 +13,7 @@ import {
   getDoc,
   getDocAsync,
   isUToolsDbAvailable,
+  isUToolsDbConflict,
   postAttachmentAsync,
   putDocWithRetry,
   removeDoc,
@@ -319,7 +320,7 @@ const persistDataUrlAsAttachment = async (dataUrl: string): Promise<string | nul
   const existingAttachment = await getAttachmentAsync(attachmentId)
   if (!existingAttachment) {
     const result = await postAttachmentAsync(attachmentId, new Uint8Array(arrayBuffer), blob.type || 'image/png')
-    if (result.ok !== true || result.error) {
+    if (!result.ok) {
       console.error('[stateRepository] 保存图标 attachment 失败:', attachmentId, result.error)
       return null
     }
@@ -581,11 +582,14 @@ export const saveBookmarkSnapshot = async (snapshot: BookmarkSnapshot): Promise<
     assertHostSession()
     stage.forEach((doc, index) => {
       const written = result.results[index]
-      if (written?.ok === true && !written.error && written.rev) completed.push({ doc, rev: written.rev })
+      if (written?.ok && written.rev) completed.push({ doc, rev: written.rev })
     })
-    if (!result.ok || stage.some((_, index) => !result.results[index]?.rev)) {
+    if (!result.ok || stage.some((_, index) => {
+      const written = result.results[index]
+      return !written?.ok || !written.rev
+    })) {
       failed = result
-      exclusivelyConflicted = result.results.length === stage.length && result.results.every(written => written.ok !== true && (written.name === 'conflict' || written.error === 'conflict' || /conflict/i.test(written.message || '')))
+      exclusivelyConflicted = result.results.length === stage.length && result.results.every(isUToolsDbConflict)
       break
     }
   }
@@ -758,11 +762,14 @@ export const saveBookmarkSnapshotSync = (snapshot: BookmarkSnapshot): SaveBookma
     assertHostSession()
     stage.forEach((doc, index) => {
       const written = result.results[index]
-      if (written?.ok === true && !written.error && written.rev) completed.push({ doc, rev: written.rev })
+      if (written?.ok && written.rev) completed.push({ doc, rev: written.rev })
     })
-    if (!result.ok || stage.some((_, index) => !result.results[index]?.rev)) {
+    if (!result.ok || stage.some((_, index) => {
+      const written = result.results[index]
+      return !written?.ok || !written.rev
+    })) {
       failed = result
-      exclusivelyConflicted = result.results.length === stage.length && result.results.every(written => written.ok !== true && (written.name === 'conflict' || written.error === 'conflict' || /conflict/i.test(written.message || '')))
+      exclusivelyConflicted = result.results.length === stage.length && result.results.every(isUToolsDbConflict)
       break
     }
   }
@@ -828,7 +835,7 @@ export const saveSettingsSnapshot = (settings: Partial<SettingsState>): string =
     throw new Error('uTools db 不可用，无法保存设置')
   }
   const result = putDocWithRetry(SETTINGS_DOC_ID, clone(settings))
-  if (result.ok === false) {
+  if (!result.ok) {
     throw new Error('保存设置失败')
   }
   return JSON.stringify(settings)
