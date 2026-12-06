@@ -5,13 +5,36 @@ interface UToolsDbDoc<T = unknown> {
   data?: T
 }
 
-interface UToolsDbResult {
+interface RawUToolsDbResult {
   ok?: boolean
   id?: string
   rev?: string
   error?: unknown
   message?: string
   name?: string
+}
+
+export interface UToolsDbOkResult {
+  ok: true
+  id: string
+  rev?: string
+}
+
+export interface UToolsDbErrorResult {
+  ok: false
+  id: string
+  error: unknown
+  name?: string
+  message?: string
+}
+
+/** Normalized uTools DB write result: `ok` is always a strict boolean, never `undefined`. */
+export type UToolsDbResult = UToolsDbOkResult | UToolsDbErrorResult
+
+export interface UToolsDbBulkWriteResult {
+  ok: boolean
+  failedIds: string[]
+  results: UToolsDbResult[]
 }
 
 interface UToolsDbStorage {
@@ -21,21 +44,21 @@ interface UToolsDbStorage {
 }
 
 interface UToolsDbApi {
-  put: <T>(doc: UToolsDbDoc<T>) => UToolsDbResult
+  put: <T>(doc: UToolsDbDoc<T>) => RawUToolsDbResult
   get: <T>(id: string) => UToolsDbDoc<T> | null
-  remove: (id: string) => UToolsDbResult
-  bulkDocs?: (docs: Array<UToolsDbDoc<unknown>>) => UToolsDbResult[]
+  remove: (id: string) => RawUToolsDbResult
+  bulkDocs?: (docs: Array<UToolsDbDoc<unknown>>) => RawUToolsDbResult[]
   allDocs: <T>(prefix?: string) => Array<UToolsDbDoc<T>>
-  postAttachment?: (id: string, data: Uint8Array, type: string) => UToolsDbResult
+  postAttachment?: (id: string, data: Uint8Array, type: string) => RawUToolsDbResult
   getAttachment?: (id: string) => Uint8Array | null
   getAttachmentType?: (id: string) => string | null
   promises?: {
-    put?: <T>(doc: UToolsDbDoc<T>) => Promise<UToolsDbResult>
+    put?: <T>(doc: UToolsDbDoc<T>) => Promise<RawUToolsDbResult>
     get?: <T>(id: string) => Promise<UToolsDbDoc<T> | null>
-    remove?: (id: string) => Promise<UToolsDbResult>
+    remove?: (id: string) => Promise<RawUToolsDbResult>
     allDocs?: <T>(prefix?: string) => Promise<Array<UToolsDbDoc<T>>>
-    bulkDocs?: (docs: Array<UToolsDbDoc<unknown>>) => Promise<UToolsDbResult[]>
-    postAttachment?: (id: string, data: Uint8Array, type: string) => Promise<UToolsDbResult>
+    bulkDocs?: (docs: Array<UToolsDbDoc<unknown>>) => Promise<RawUToolsDbResult[]>
+    postAttachment?: (id: string, data: Uint8Array, type: string) => Promise<RawUToolsDbResult>
     getAttachment?: (id: string) => Promise<Uint8Array | null>
     getAttachmentType?: (id: string) => Promise<string | null>
   }
@@ -123,11 +146,39 @@ export const allDocsAsync = async <T>(prefix = '', strict = false): Promise<Arra
   }
 }
 
+// uTools / PouchDB returns `{ id, name, error: true, message }` without `ok: false` on failure.
+// Normalize every write response at this boundary so callers can rely on `result.ok`.
+const normalizeDbResult = (
+  id: string,
+  raw: RawUToolsDbResult | null | undefined,
+  fallbackError: unknown = 'uTools db operation failed'
+): UToolsDbResult => {
+  const resolvedId = typeof raw?.id === 'string' && raw.id ? raw.id : id
+  if (raw && raw.ok === true && !raw.error) {
+    return typeof raw.rev === 'string' && raw.rev
+      ? { ok: true, id: resolvedId, rev: raw.rev }
+      : { ok: true, id: resolvedId }
+  }
+  return {
+    ok: false,
+    id: resolvedId,
+    error: raw?.error ?? raw?.message ?? raw?.name ?? fallbackError,
+    ...(raw?.name !== undefined ? { name: raw.name } : {}),
+    ...(raw?.message !== undefined ? { message: raw.message } : {})
+  }
+}
+
+export const isUToolsDbConflict = (result: UToolsDbResult): boolean =>
+  !result.ok &&
+  (result.name === 'conflict' ||
+    result.error === 'conflict' ||
+    /conflict/i.test(result.message || ''))
+
 export const putDoc = <T>(id: string, data: T, rev?: string): UToolsDbResult => {
   const db = getUtoolsApi()?.db
   if (!db) return { ok: false, id, error: 'uTools db unavailable' }
   try {
-    return db.put(rev ? { _id: id, _rev: rev, data } : { _id: id, data })
+    return normalizeDbResult(id, db.put(rev ? { _id: id, _rev: rev, data } : { _id: id, data }))
   } catch (error) {
     return { ok: false, id, error }
   }
@@ -136,15 +187,12 @@ export const putDoc = <T>(id: string, data: T, rev?: string): UToolsDbResult => 
 export const putDocWithRetry = <T>(id: string, data: T): UToolsDbResult => {
   const current = getDoc<T>(id)
   let result = putDoc(id, data, current?._rev)
-  if (!isFailedResult(result)) return result
+  if (result.ok) return result
 
   const latest = getDoc<T>(id)
   result = putDoc(id, data, latest?._rev)
   return result
 }
-
-const isFailedResult = (result: UToolsDbResult | undefined): boolean =>
-  !result || result.ok !== true || Boolean(result.error)
 
 const normalizeWriteDoc = (doc: HostWriteDoc): HostWriteDoc => {
   if (doc._rev !== undefined) return doc
@@ -157,35 +205,39 @@ const normalizeWriteDoc = (doc: HostWriteDoc): HostWriteDoc => {
  * 老版本没有 promises/bulkDocs 时保留逐条兼容路径。
  * 不替换调用方的 _rev 重试：冲突表示编辑基线已失效，必须交回上层处理。
  */
-export const bulkWriteDocs = async (docs: HostWriteDoc[]): Promise<{ ok: boolean; failedIds: string[]; results: UToolsDbResult[] }> => {
+export const bulkWriteDocs = async (docs: HostWriteDoc[]): Promise<UToolsDbBulkWriteResult> => {
   if (docs.length === 0) return { ok: true, failedIds: [], results: [] }
   const db = getUtoolsApi()?.db
   if (!db) return { ok: false, failedIds: docs.map((doc) => doc._id), results: [] }
   const payload = docs.map(normalizeWriteDoc)
 
-  let results: UToolsDbResult[]
+  let rawResults: Array<RawUToolsDbResult | undefined>
+  let caughtError: unknown
   try {
     if (db.promises?.bulkDocs) {
-      results = await db.promises.bulkDocs(payload)
+      rawResults = await db.promises.bulkDocs(payload)
     } else if (db.bulkDocs) {
-      results = db.bulkDocs(payload)
+      rawResults = db.bulkDocs(payload)
     } else {
-      results = []
+      rawResults = []
       for (const doc of payload) {
-        try { results.push(db.put(doc)) }
-        catch (error) { results.push({ ok: false, id: doc._id, error }) }
-        if (isFailedResult(results.at(-1))) break
+        let raw: RawUToolsDbResult
+        try { raw = db.put(doc) }
+        catch (error) { raw = { ok: false, id: doc._id, error } }
+        const normalized = normalizeDbResult(doc._id, raw)
+        rawResults.push(normalized)
+        if (!normalized.ok) break
       }
     }
-  } catch {
-    results = []
+  } catch (error) {
+    caughtError = error
+    rawResults = []
   }
 
-  const failedIds: string[] = []
-  payload.forEach((doc, index) => {
-    if (!isFailedResult(results[index])) return
-    failedIds.push(doc._id)
-  })
+  const results = payload.map((doc, index) =>
+    normalizeDbResult(doc._id, Array.isArray(rawResults) ? rawResults[index] : undefined, caughtError ?? 'uTools db operation failed')
+  )
+  const failedIds = results.filter((result) => !result.ok).map((result) => result.id)
   return { ok: failedIds.length === 0, failedIds, results }
 }
 
@@ -193,33 +245,37 @@ export const bulkWriteDocs = async (docs: HostWriteDoc[]): Promise<{ ok: boolean
  * 同步批量写入：仅在 onPluginOut / pagehide / beforeunload 等宿主即将挂起或销毁窗口的退出路径使用，
  * 确保尚未落盘的新增/编辑在渲染进程退出前同步写入 uTools 数据库。
  */
-export const bulkWriteDocsSync = (docs: HostWriteDoc[]): { ok: boolean; failedIds: string[]; results: UToolsDbResult[] } => {
+export const bulkWriteDocsSync = (docs: HostWriteDoc[]): UToolsDbBulkWriteResult => {
   if (docs.length === 0) return { ok: true, failedIds: [], results: [] }
   const db = getUtoolsApi()?.db
   if (!db) return { ok: false, failedIds: docs.map((doc) => doc._id), results: [] }
   const payload = docs.map(normalizeWriteDoc)
 
-  let results: UToolsDbResult[]
+  let rawResults: Array<RawUToolsDbResult | undefined>
+  let caughtError: unknown
   try {
     if (db.bulkDocs) {
-      results = db.bulkDocs(payload)
+      rawResults = db.bulkDocs(payload)
     } else {
-      results = []
+      rawResults = []
       for (const doc of payload) {
-        try { results.push(db.put(doc)) }
-        catch (error) { results.push({ ok: false, id: doc._id, error }) }
-        if (isFailedResult(results.at(-1))) break
+        let raw: RawUToolsDbResult
+        try { raw = db.put(doc) }
+        catch (error) { raw = { ok: false, id: doc._id, error } }
+        const normalized = normalizeDbResult(doc._id, raw)
+        rawResults.push(normalized)
+        if (!normalized.ok) break
       }
     }
-  } catch {
-    results = []
+  } catch (error) {
+    caughtError = error
+    rawResults = []
   }
 
-  const failedIds: string[] = []
-  payload.forEach((doc, index) => {
-    if (!isFailedResult(results[index])) return
-    failedIds.push(doc._id)
-  })
+  const results = payload.map((doc, index) =>
+    normalizeDbResult(doc._id, Array.isArray(rawResults) ? rawResults[index] : undefined, caughtError ?? 'uTools db operation failed')
+  )
+  const failedIds = results.filter((result) => !result.ok).map((result) => result.id)
   return { ok: failedIds.length === 0, failedIds, results }
 }
 
@@ -227,7 +283,7 @@ export const removeDoc = (id: string): UToolsDbResult => {
   const db = getUtoolsApi()?.db
   if (!db) return { ok: false, id, error: 'uTools db unavailable' }
   try {
-    return db.remove(id)
+    return normalizeDbResult(id, db.remove(id))
   } catch (error) {
     return { ok: false, id, error }
   }
@@ -237,7 +293,7 @@ export const postAttachment = (id: string, data: Uint8Array, type: string): UToo
   const db = getUtoolsApi()?.db
   if (!db?.postAttachment) return { ok: false, id, error: 'uTools attachment unavailable' }
   try {
-    return db.postAttachment(id, data, type)
+    return normalizeDbResult(id, db.postAttachment(id, data, type))
   } catch (error) {
     return { ok: false, id, error }
   }
@@ -248,10 +304,10 @@ export const postAttachmentAsync = async (id: string, data: Uint8Array, type: st
   if (!db) return { ok: false, id, error: 'uTools attachment unavailable' }
   try {
     if (db.promises?.postAttachment) {
-      return await db.promises.postAttachment(id, data, type)
+      return normalizeDbResult(id, await db.promises.postAttachment(id, data, type))
     }
     if (db.postAttachment) {
-      return db.postAttachment(id, data, type)
+      return normalizeDbResult(id, db.postAttachment(id, data, type))
     }
     return { ok: false, id, error: 'uTools attachment unavailable' }
   } catch (error) {

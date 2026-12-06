@@ -10,6 +10,7 @@
     "build:web": "vite build",
     "watch-build": "node scripts/watch-build.mjs",
     "preview": "vite preview",
+    "test": "bun test",
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
