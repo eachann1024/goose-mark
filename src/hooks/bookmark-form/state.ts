@@ -1,5 +1,5 @@
 import type { BookmarkLocation, IconSource } from '@/types/bookmark';
-import { create } from 'zustand';
+import { createSelectorStore } from '@/lib/createSelectorStore';
 export interface DraftState {
   title: string;
   url: string;
@@ -39,7 +39,7 @@ export const initialDraft = (): DraftState => ({
 });
 
 /** 模块级共享表单状态（等价旧版 createSharedComposable 的单例 state） */
-export const useBookmarkFormStore = create<BookmarkFormState>(set => ({
+export const useBookmarkFormStore = createSelectorStore<BookmarkFormState>(set => ({
   showAdd: false,
   modalTitle: '新建书签',
   editingId: '',

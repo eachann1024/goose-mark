@@ -1,4 +1,4 @@
-import { create } from 'zustand'
+import { createSelectorStore } from '@/lib/createSelectorStore'
 import type { AIProtocol } from '@/constants/ai'
 import { DEFAULT_AI_MODEL, isAIProtocol, isDeepSeekBaseURL, resolveProtocolByBaseURL } from '@/constants/ai'
 import type { AIModelOption, AISettingsLike } from '@/lib/aiProvider'
@@ -333,7 +333,7 @@ export const createDefaultSettingsState = (): SettingsState => {
   }
 }
 
-export const useSettingsStore = create<SettingsStore>()((set, get) => {
+export const useSettingsStore = createSelectorStore<SettingsStore>((set, get) => {
   return {
   ...createDefaultSettingsState(),
 

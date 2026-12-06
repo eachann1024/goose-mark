@@ -1,4 +1,4 @@
-import { create } from 'zustand'
+import { createSelectorStore } from '@/lib/createSelectorStore'
 import type { Bookmark, Group } from '@/types/bookmark'
 import { TRASH_GROUP_ID, uid, parseUrlParams } from '@/stores/bookmarkSeed'
 import type { BookmarkState, BookmarkStore, BookmarkPersistJob, BookmarkPersistenceRuntime, BookmarkStoreAccess } from './bookmark/store-types'
@@ -20,7 +20,7 @@ import { createTrashActions } from './bookmark/trash-actions'
 import { createQuickCollectActions } from './bookmark/quick-collect-actions'
 import { createIconActions } from './bookmark/icon-actions'
 
-export const useBookmarkStore = create<BookmarkStore>()((rawSet, get) => {
+export const useBookmarkStore = createSelectorStore<BookmarkStore>((rawSet, get) => {
   type SetArguments = typeof rawSet extends {
     (...args: infer MergeArguments): void
     (...args: infer ReplaceArguments): void
