@@ -1,22 +1,67 @@
 #!/usr/bin/env bash
-# 用仓库 Secret 里的 Codex ChatGPT 登录审核 PR diff。不执行 PR 里的脚本。
+# 经 Tailscale 用 Mac 上的 Magpie（OpenAI 兼容 /v1）审核 PR diff。
+# Codex CLI 0.159.2 走 Responses API。先用 group/grok，失败再用 r/codex/gpt-6.2-sol。
+# 不使用 ChatGPT 登录，不写 auth.json，也不读取 CODEX_AUTH_JSON。不执行 PR 里的脚本。
 set -euo pipefail
 
-if [ -z "${CODEX_AUTH_JSON:-}" ]; then
-  echo "缺少 CODEX_AUTH_JSON" >&2
+magpie_host="100.118.27.43"
+magpie_port="3425"
+magpie_base_url="http://${magpie_host}:${magpie_port}/v1"
+
+if [ "${MAC_MAGPIE_REACHABLE:-}" != "true" ]; then
+  echo "Mac 上的 Magpie（${magpie_host}:${magpie_port}）不可达，AI 审核已停止。没有 ChatGPT 回退。" >&2
   exit 1
 fi
+if [ "${MAGPIE_BASE_URL:-}" != "$magpie_base_url" ]; then
+  echo "MAGPIE_BASE_URL 不是 Mac Tailscale 上的 Magpie，AI 审核已停止。没有 ChatGPT 回退。" >&2
+  exit 1
+fi
+
+python3 - "$magpie_host" "$magpie_port" <<'PY'
+import socket, sys
+host, port = sys.argv[1], int(sys.argv[2])
+sock = socket.socket()
+sock.settimeout(10)
+try:
+    sock.connect((host, port))
+except OSError as exc:
+    print(f"Mac 上的 Magpie（{host}:{port}）不可达，AI 审核已停止。没有 ChatGPT 回退。", file=sys.stderr)
+    print(f"连接失败：{exc}", file=sys.stderr)
+    raise SystemExit(1)
+finally:
+    sock.close()
+PY
+
+unset CODEX_AUTH_JSON
 
 review_codex_home="${RUNNER_TEMP}/codex-home"
 trap 'rm -rf "$review_codex_home"' EXIT
 mkdir -p "$review_codex_home"
-printf '%s' "$CODEX_AUTH_JSON" > "$review_codex_home/auth.json"
-chmod 600 "$review_codex_home/auth.json"
-unset CODEX_AUTH_JSON
-cat > "$review_codex_home/config.toml" <<'CFG'
+rm -f "$review_codex_home/auth.json"
+
+write_config() {
+  local model="$1"
+  case "$model" in
+    group/grok|r/codex/gpt-6.2-sol) ;;
+    *)
+      echo "未知审核模型：${model}" >&2
+      return 1
+      ;;
+  esac
+  cat > "$review_codex_home/config.toml" <<CFG
 approval_policy = "never"
 sandbox_mode = "read-only"
+model_provider = "magpie"
+model = "${model}"
+
+[model_providers.magpie]
+name = "Magpie"
+base_url = "${magpie_base_url}"
+env_key = "MAGPIE_API_KEY"
+wire_api = "responses"
+requires_openai_auth = false
 CFG
+}
 
 npm install -g @openai/codex@0.159.2 >&2
 
@@ -69,16 +114,31 @@ PROMPT
 } >> "$prompt_file"
 
 out="${RUNNER_TEMP}/review.json"
-env -u GH_TOKEN -u GITHUB_TOKEN -u CODEX_AUTH_JSON CODEX_HOME="$review_codex_home" codex exec \
-  --ephemeral \
-  --disable shell_tool \
-  --skip-git-repo-check \
-  -s read-only \
-  --output-schema .github/codex-review/schema.json \
-  -o "$out" \
-  - < "$prompt_file" >&2
 
-python3 - "$out" <<'PARSE'
+review_once() {
+  local model="$1"
+  rm -f "$out"
+  write_config "$model" || return 1
+  echo "使用模型 ${model} 审核" >&2
+  env -u GH_TOKEN -u GITHUB_TOKEN -u CODEX_AUTH_JSON \
+    CODEX_HOME="$review_codex_home" \
+    MAGPIE_API_KEY="magpie" \
+    codex exec \
+    --ephemeral \
+    --disable shell_tool \
+    --skip-git-repo-check \
+    -s read-only \
+    --output-schema .github/codex-review/schema.json \
+    -o "$out" \
+    - < "$prompt_file" >&2 || return 1
+  if [ ! -s "$out" ]; then
+    echo "模型 ${model} 没有写出审核结果。" >&2
+    return 1
+  fi
+}
+
+parse_review() {
+  python3 - "$out" <<'PARSE'
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 needed = {"merge_recommendation", "risk_level", "security_concerns", "key_issues_to_review"}
@@ -98,3 +158,14 @@ if not isinstance(issues, list) or len(issues) > 3 or any(
 json.dump(data, sys.stdout, ensure_ascii=False)
 print()
 PARSE
+}
+
+if review_once "group/grok" && parse_review; then
+  exit 0
+fi
+echo "主模型 group/grok 审核失败，改用 r/codex/gpt-6.2-sol。" >&2
+if review_once "r/codex/gpt-6.2-sol" && parse_review; then
+  exit 0
+fi
+echo "Magpie 审核失败（group/grok 与 r/codex/gpt-6.2-sol），AI 审核已停止。没有 ChatGPT 回退。" >&2
+exit 1
