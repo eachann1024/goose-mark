@@ -1,5 +1,4 @@
 import type { IconSource, Bookmark } from '@/types/bookmark'
-import { trackIconCache } from '@/lib/appTelemetry'
 import { normalizeInlineIcon } from '@/lib/inlineIcon'
 
 const isDataUrl = (value: string) => value.startsWith('data:image/')
@@ -621,7 +620,6 @@ export const fetchAndCacheIcon = async (
 ): Promise<(IconSource & { title?: string | null; description?: string | null }) | null> => {
   const result = await fetchAndCacheIconCore(url, force, options)
   if (!options.skipTelemetry) {
-    trackIconCache(Boolean(result && result.type === 'remote' && result.cache))
   }
   return result
 }
@@ -657,7 +655,6 @@ export const bulkMatchMissing = async (bookmarks: Bookmark[]): Promise<Map<strin
   const workers = Array.from({ length: Math.min(concurrency, missing.length) }, () => worker())
   await Promise.all(workers)
 
-  if (missing.length > 0) trackIconCache(result.size > 0)
 
   return result
 }

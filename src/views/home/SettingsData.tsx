@@ -9,7 +9,6 @@ import { importPreviewCounts, importTargetStamp } from '@/hooks/import-export/pr
 import type { ImportData, ImportMode } from '@/hooks/import-export/types'
 import { portableSnapshot, parse } from '@/lib/bookmark-backup/snapshot'
 import { exportBookmarkBackup } from '@/lib/bookmark-backup/export'
-import { trackBookmarkCreate, trackExport, trackImport } from '@/lib/appTelemetry'
 import type { HomeToastHandler } from './homeInteractionTypes'
 
 export function SettingsData({ onToast }: { onToast?: HomeToastHandler }) {
@@ -27,8 +26,6 @@ export function SettingsData({ onToast }: { onToast?: HomeToastHandler }) {
     }
     const summary = applyImportDataToStore(store, preview.data, mode)
     store.ensureValidSelection()
-    trackImport(preview.format)
-    if (preview.data.bookmarks.length > 0) trackBookmarkCreate('import')
     setPreview(null)
     onToast?.(`导入完成：当前共 ${summary.after.bookmarks} 条书签`)
   }
@@ -92,7 +89,6 @@ export function SettingsData({ onToast }: { onToast?: HomeToastHandler }) {
     try {
       const message = await exportBookmarkBackup()
       if (message) {
-        trackExport('json')
         onToast?.(message)
       }
     } catch (error) { onToast?.(`导出失败：${error instanceof Error ? error.message : '无法完整读取图片'}`) }

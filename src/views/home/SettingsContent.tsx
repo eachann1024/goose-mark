@@ -151,7 +151,34 @@ export function SettingsPrivacy() {
           <div className="set-row">
             <div>
               <div className="rt">发送匿名使用统计</div>
-              <div className="rd">{TELEMETRY_DISCLOSURE.purpose}（发送至 {TELEMETRY_DISCLOSURE.host}）。{TELEMETRY_DISCLOSURE.never}。</div>
+              <div className="rd">{TELEMETRY_DISCLOSURE.summary}</div>
+              <details className="mt-2 text-xs text-g-muted">
+                <summary className="cursor-pointer select-none hover:text-g-text">发送的内容</summary>
+                <div className="mt-2 space-y-1.5 pl-1">
+                  <ul className="list-disc pl-4 space-y-1">
+                    {TELEMETRY_DISCLOSURE.fields.map((field) => (
+                      <li key={field}>{field}</li>
+                    ))}
+                  </ul>
+                  <div>发送域名：{TELEMETRY_DISCLOSURE.host}</div>
+                  <div>
+                    <button
+                      type="button"
+                      className="text-g-accent hover:underline cursor-pointer"
+                      onClick={() => {
+                        const PRIVACY_POLICY_URL = 'https://goose.cooool.top/privacy/'
+                        if (window.utools?.shellOpenExternal) {
+                          window.utools.shellOpenExternal(PRIVACY_POLICY_URL)
+                        } else {
+                          window.open(PRIVACY_POLICY_URL, '_blank', 'noopener,noreferrer')
+                        }
+                      }}
+                    >
+                      隐私政策：{ 'https://goose.cooool.top/privacy/' }
+                    </button>
+                  </div>
+                </div>
+              </details>
             </div>
             <button
               type="button"

@@ -6,7 +6,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { useBookmarkFormStore, enqueueMetadataHydration } from '@/hooks/useBookmarkForm'
 import { resolveBookmarkLaunchUrl } from '@/lib/utils'
 import { AI_SAVE_FEATURE_CODE } from '@/hooks/useUTools'
-import { trackAppOpen, trackBookmarkOpen } from '@/lib/appTelemetry'
+import { trackAppOpen } from '@/lib/appTelemetry'
 import { type Screen, type ViewMode } from './homeTypes'
 import { UTOOLS_PLUGIN_ENTER_EVENT, RECENT_DYNAMIC_TEMPLATE_ENTER_WINDOW_MS, BROWSER_URL_READ_TIMEOUT_MS, withFallbackTimeout, isDetachedUToolsWindow, type UToolsPluginEnterPayload } from './homeRuntime'
 import { type HomeToastHandler, type HomeScrollBindings, type HomeSearchBindings } from './homeInteractionTypes'
@@ -200,7 +200,6 @@ export function useHomePluginEnter({
       let url = hasTemplate ? bookmark.url.replace(/{[^}]+}/g, encodeURIComponent(query)) : bookmark.url
       if (!/^https?:\/\//i.test(url)) url = 'https://' + url
       fireToastRef.current('正在打开…')
-      trackBookmarkOpen('shortcut', hasTemplate)
       openUrl(url)
       if (!isDetachedUToolsWindow()) { try { window.utools?.hideMainWindow?.() } catch { /* ignore */ } }
       if (activeTemplateBookmarkRef.current) exitTemplateModeRef.current()
@@ -222,7 +221,6 @@ export function useHomePluginEnter({
           const resolvedUrl = resolveBookmarkLaunchUrl(match.bookmark.url, match.query)
           if (resolvedUrl) {
             fireToastRef.current('正在打开…')
-            trackBookmarkOpen('universal', /{[^}]+}/.test(match.bookmark.url))
             openUrl(resolvedUrl)
             if (!isDetachedUToolsWindow()) { try { window.utools?.hideMainWindow?.() } catch { /* ignore */ } }
             return

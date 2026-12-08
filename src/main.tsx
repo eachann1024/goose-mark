@@ -6,7 +6,7 @@ import './assets/index.css'
 import 'virtual:uno.css'
 import './assets/fonts.css'
 import { getRuntimePlatform } from '@/lib/platform'
-import { initAppTelemetry, resolveInitialEntry, trackAppOpen, trackStartupLibraryCounts } from '@/lib/appTelemetry'
+import { initAppTelemetry, resolveInitialEntry, trackAppOpen } from '@/lib/appTelemetry'
 import { hydrateBookmarkStoreFromBootCache, initializeBookmarkStorePersistence, TRASH_GROUP_ID, useBookmarkStore } from '@/stores/bookmark'
 import { hydrateSettingsStoreFromBootCache, initializeSettingsStorePersistence } from '@/stores/settings'
 // 平台检测：window.utools 存在 → uTools 模式，否则独立浏览器调试模式。
@@ -64,7 +64,6 @@ const bootstrap = async () => {
   const { bookmarks, groups, isBookmarkInTrash } = useBookmarkStore.getState()
   const activeBookmarks = bookmarks.filter((b) => !b.isDeleted && !isBookmarkInTrash(b)).length
   const activeGroups = groups.filter((g) => g.id !== TRASH_GROUP_ID && !g.isDeleted).length
-  trackStartupLibraryCounts(activeBookmarks, activeGroups)
 
   mountApp()
 }

@@ -578,6 +578,22 @@ export default function HomePage() {
   const openFeedback = useCallback(() => setFeedbackOpen(true), [])
 
   useEffect(() => {
+    if (!telemetryConsentOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setTelemetryEnabled(false)
+        setTelemetryConsentOpen(false)
+        return
+      }
+      e.stopPropagation()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [telemetryConsentOpen])
+
+  useEffect(() => {
     const mod = feedbackOpen
       ? 'feedback'
       : helpOpen
@@ -740,38 +756,61 @@ export default function HomePage() {
           />
         {feedbackOpen ? <FeedbackSheet onClose={() => setFeedbackOpen(false)} onSuccess={() => fireToast('已收到')} /> : null}
         {telemetryConsentOpen ? (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-labelledby="gm-telemetry-title">
-            <div className="w-full max-w-md rounded-xl bg-g-surface p-5 shadow-xl border border-g-border text-g-text">
-              <h3 id="gm-telemetry-title" className="text-base font-semibold mb-2">匿名使用统计说明</h3>
-              <p className="text-xs text-g-muted mb-2">{TELEMETRY_DISCLOSURE.purpose}（发送至 {TELEMETRY_DISCLOSURE.host}）。</p>
-              <ul className="text-xs text-g-muted list-disc pl-4 space-y-1 mb-2">
-                {TELEMETRY_DISCLOSURE.fields.map((field) => (
-                  <li key={field}>{field}</li>
-                ))}
-              </ul>
-              <p className="text-xs text-g-muted mb-1">{TELEMETRY_DISCLOSURE.never}。</p>
-              <p className="text-xs text-g-muted mb-4">{TELEMETRY_DISCLOSURE.where}。</p>
-              <div className="flex justify-end gap-2">
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="gm-telemetry-title"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) {
+                setTelemetryEnabled(false)
+                setTelemetryConsentOpen(false)
+              }
+            }}
+          >
+            <div className="w-full max-w-md max-h-[calc(100vh-2rem)] flex flex-col rounded-xl bg-g-surface p-5 shadow-xl border border-g-border text-g-text">
+              <h3 id="gm-telemetry-title" className="shrink-0 text-base font-semibold mb-2">帮我们改进鹅的书签</h3>
+              <div className="min-h-0 overflow-y-auto space-y-2">
+                <p className="text-sm text-g-text">{TELEMETRY_DISCLOSURE.summary}</p>
+                <p className="text-xs text-g-muted leading-relaxed">
+                  会发送到 {TELEMETRY_DISCLOSURE.host}，可在 设置 → 隐私与统计 随时关闭。
+                  <button
+                    type="button"
+                    className="ml-1 text-g-accent hover:underline cursor-pointer"
+                    onClick={() => {
+                      const PRIVACY_POLICY_URL = 'https://goose.cooool.top/privacy/'
+                      if (window.utools?.shellOpenExternal) {
+                        window.utools.shellOpenExternal(PRIVACY_POLICY_URL)
+                      } else {
+                        window.open(PRIVACY_POLICY_URL, '_blank', 'noopener,noreferrer')
+                      }
+                    }}
+                  >
+                    了解详情
+                  </button>
+                </p>
+              </div>
+              <div className="shrink-0 flex justify-end items-center gap-2 pt-4">
                 <button
                   type="button"
-                  autoFocus
-                  className="btn btn-outline"
+                  className="px-3 py-1.5 text-xs text-g-muted hover:text-g-text rounded-lg transition-colors cursor-pointer"
                   onClick={() => {
                     setTelemetryEnabled(false)
                     setTelemetryConsentOpen(false)
                   }}
                 >
-                  不开启
+                  不用了
                 </button>
                 <button
                   type="button"
+                  autoFocus
                   className="btn btn-primary"
                   onClick={() => {
                     setTelemetryEnabled(true)
                     setTelemetryConsentOpen(false)
                   }}
                 >
-                  同意并开启
+                  好的
                 </button>
               </div>
             </div>

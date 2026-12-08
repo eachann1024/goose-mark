@@ -1,6 +1,6 @@
 {
   "pluginName": "鹅的书签",
-  "description": "参考 noice.so 风格的 uTools 书签插件，支持二级分类、搜索、图标缓存与无效检测。匿名统计默认关闭，仅在同意后发往 feedback-api.cooool.top，可在设置随时关闭；意见反馈会把你填写的内容发往同一域名。隐私政策：https://goose.cooool.top/privacy/",
+  "description": "参考 noice.so 风格的 uTools 书签插件，支持二级分类、搜索、图标缓存与无效检测。匿名统计使用人数和报错（需你同意，不含任何账号和内容），发往 feedback-api.cooool.top，可在设置中关闭；意见反馈会把你填写的内容发往同一域名。隐私政策：https://goose.cooool.top/privacy/",
   "version": "6.7.18",
   "author": "eachann",
   "homepage": "https://github.com/eachann1024/goose-mark",

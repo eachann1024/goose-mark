@@ -6,7 +6,6 @@ import { useBookmarkStore } from '@/stores/bookmark'
 import { useSettingsStore } from '@/stores/settings'
 import { AI_CREATE_ID, AI_CREATE_ITEM } from './useHomeAICreate'
 import { useBookmarkOperations } from '@/hooks/useBookmarkOperations'
-import { trackSearch } from '@/lib/appTelemetry'
 import { bookmarkToHomeItem, getBookmarkIndex, getHomeGroupIndex, getNavigationIndex, type HomeGroup, type HomeItem } from './viewModel'
 import { type Screen, type ViewMode } from './homeTypes'
 import { UTOOLS_INPUT_EVENT, UTOOLS_SYNC_EVENT, UTOOLS_RESTORE_DEFAULT_SEARCH_EVENT, UNIVERSAL_BOOKMARK_PAYLOAD_SPLIT_RE, type SearchSurface } from './homeRuntime'
@@ -177,7 +176,6 @@ export function useHomeSearchResults({
   useEffect(() => {
     if (!trimmedSearch) return
     const timer = window.setTimeout(() => {
-      trackSearch(searchResultCountRef.current)
     }, 450)
     return () => window.clearTimeout(timer)
   }, [trimmedSearch])
