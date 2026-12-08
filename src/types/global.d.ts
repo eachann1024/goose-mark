@@ -176,7 +176,6 @@ interface GooseLocalCredentialsBridge {
 declare global {
   interface Window {
     utools?: UToolsApi
-    gooseErrorReport?: GooseErrorReportBridge
     gooseWeb?: {
       fetchText: (
         url: string,
@@ -198,7 +197,6 @@ declare global {
         contentType: string
         base64: string
       }>
-      getProxy: () => string | null
     }
     __gooseMarksWindowControl?: GooseMarksWindowControl
     __gooseSystemInfo?: { osVersion?: string; arch?: string }
@@ -206,6 +204,10 @@ declare global {
     __gooseBookmarkRecovery?: GooseBookmarkRecoveryBridge
     __gooseBackup?: GooseBackupBridge
     __gooseLocalCredentials?: GooseLocalCredentialsBridge
+    __gooseIconCache?: {
+      read: (sha256: string, ext: string) => Promise<Uint8Array | null>
+      write: (sha256: string, ext: string, bytes: Uint8Array) => Promise<boolean>
+    }
     __gooseMarksPluginEnterSerial?: number
     __gooseMarksLastPluginEnterSerial?: number
     __gooseMarksLastHandledPluginEnterSerial?: number

@@ -62,16 +62,7 @@ try {
   fs.writeFileSync(path.join(distDir, 'package.json'), JSON.stringify(distPackageJson, null, 2));
   console.log('✅ dist/package.json 已创建（type: commonjs）');
 
-  // 2. 复制 browser.html
-  const browserSrc = path.join(rootDir, 'browser.html');
-  if (fs.existsSync(browserSrc)) {
-      fs.copyFileSync(browserSrc, path.join(distDir, 'browser.html'));
-      console.log('✅ browser.html 已复制');
-  } else {
-      console.warn('⚠️ 未找到 browser.html');
-  }
-
-  // 3. 处理并复制 plugin.json
+  // 2. 处理并复制 plugin.json
   const pluginConfigPath = path.join(rootDir, 'plugin.json');
   if (fs.existsSync(pluginConfigPath)) {
       const pluginConfig = JSON.parse(fs.readFileSync(pluginConfigPath, 'utf-8'));

@@ -48,14 +48,7 @@ export function feedbackToken() {
   const db = getDbStorage()
 
   let existing: string | null = null
-  try {
-    const raw = db?.getItem(key)
-    if (typeof raw === 'string' && raw) existing = raw
-  } catch {
-    /* ignore db storage read error */
-  }
-
-  if (!existing && typeof window !== 'undefined' && window.localStorage) {
+  if (typeof window !== 'undefined' && window.localStorage) {
     try {
       const raw = window.localStorage.getItem(key)
       if (typeof raw === 'string' && raw) existing = raw
@@ -64,24 +57,26 @@ export function feedbackToken() {
     }
   }
 
+  try {
+    const legacy = db?.getItem(key)
+    if (typeof legacy === 'string' && legacy) {
+      if (!existing) {
+        existing = legacy
+        window.localStorage?.setItem(key, legacy)
+      }
+      db?.removeItem(key)
+    }
+  } catch {
+    /* ignore db storage migration error */
+  }
+
   if (existing) return existing
 
   const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
     byte.toString(16).padStart(2, '0')
   ).join('')
 
-  let dbOk = false
   let localOk = false
-
-  if (db) {
-    try {
-      db.setItem(key, token)
-      dbOk = db.getItem(key) === token
-    } catch {
-      dbOk = false
-    }
-  }
-
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       window.localStorage.setItem(key, token)
@@ -91,7 +86,7 @@ export function feedbackToken() {
     }
   }
 
-  if (!dbOk && !localOk) {
+  if (!localOk) {
     throw new Error('无法保存反馈身份，请检查本地存储后重试')
   }
 

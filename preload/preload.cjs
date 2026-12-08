@@ -5,10 +5,9 @@ if (typeof utools === 'undefined' && window.utools) {
 }
 
 // preload 运行在 CJS，避免与主项目 ESM 冲突
-const { fetchPublicText, fetchPublicBinary, getResolvedProxy } = require('./web-fetch.cjs')
-const { installGooseErrorReport } = require('./error-reporting.cjs')
+const { fetchPublicText, fetchPublicBinary } = require('./web-fetch.cjs')
+const approvedDialogIconPaths = new Set()
 if (typeof window !== 'undefined') {
-  installGooseErrorReport(window)
   if (typeof utools !== 'undefined') {
     window.utools = utools
 
@@ -129,8 +128,7 @@ if (typeof window !== 'undefined') {
           contentType: result.contentType,
           base64: result.buffer ? result.buffer.toString('base64') : ''
         }
-      },
-      getProxy: () => getResolvedProxy()
+      }
     }
 
     const UTOOLS_INPUT_EVENT = 'goose-marks:utools-search'
@@ -656,10 +654,9 @@ if (typeof window !== 'undefined') {
           throw new Error('不支持的图标文件类型')
         }
         const allowedRoots = [getPluginDataRoot()]
-        try {
-          const userData = typeof utools !== 'undefined' ? utools.getPath?.('userData') : undefined
-          if (userData) allowedRoots.push(path.resolve(userData))
-        } catch {}
+        if (approvedDialogIconPaths.has(path.resolve(filePath))) {
+          allowedRoots.push(path.dirname(path.resolve(filePath)))
+        }
 
         const before = await fsp.lstat(filePath)
         if (!before.isFile() || before.isSymbolicLink() || before.size > MAX_ICON_BYTES) {
@@ -725,6 +722,46 @@ if (typeof window !== 'undefined') {
           return false
         }
       },
+    }
+
+    const ICON_CACHE_SHA256_RE = /^[a-f0-9]{64}$/
+    const ICON_CACHE_ALLOWED_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'ico', 'bin'])
+    const resolveSafeIconCachePath = (sha256, ext) => {
+      if (typeof sha256 !== 'string' || !ICON_CACHE_SHA256_RE.test(sha256)) return null
+      if (typeof ext !== 'string' || !ICON_CACHE_ALLOWED_EXTS.has(ext.toLowerCase())) return null
+      const iconsDir = ensureSafeDir(path.join(getPluginDataRoot(), 'icons'))
+      const target = path.join(iconsDir, `${sha256}.${ext.toLowerCase()}`)
+      if (!isInsideRoot(iconsDir, target)) return null
+      return target
+    }
+    window.__gooseIconCache = {
+      async read(sha256, ext) {
+        const target = resolveSafeIconCachePath(sha256, ext)
+        if (!target) return null
+        try {
+          const stat = await fsp.lstat(target)
+          if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_ICON_BYTES) return null
+          return new Uint8Array(await fsp.readFile(target))
+        } catch {
+          return null
+        }
+      },
+      async write(sha256, ext, bytes) {
+        const target = resolveSafeIconCachePath(sha256, ext)
+        if (!target || !(bytes instanceof Uint8Array) || bytes.byteLength > MAX_ICON_BYTES) return false
+        try {
+          const temp = `${target}.${crypto.randomUUID()}.tmp`
+          try {
+            await fsp.writeFile(temp, bytes)
+            await fsp.rename(temp, target)
+            return true
+          } finally {
+            if (fs.existsSync(temp)) fs.unlinkSync(temp)
+          }
+        } catch {
+          return false
+        }
+      }
     }
   } catch {}
 }

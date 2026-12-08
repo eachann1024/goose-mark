@@ -110,6 +110,7 @@ export function FeedbackSheet({
   const saved = drafts.get(project)
   const [message, setMessage] = useState(saved?.message || '')
   const [contact, setContact] = useState(saved?.contact || '')
+  const [includeNickname, setIncludeNickname] = useState(false)
   const [images, setImages] = useState<File[]>(saved?.images || [])
   const [video, setVideo] = useState<File | null>(saved?.video || null)
   const requestId = useRef(saved?.requestId || crypto.randomUUID())
@@ -315,8 +316,10 @@ export function FeedbackSheet({
       body.set('message', message.trim())
       body.set('contact', contact.trim())
       body.set('leave_blank', '')
-      const username = window.utools?.getUser?.()?.nickname
-      if (username) body.set('username', username)
+      if (includeNickname) {
+        const username = window.utools?.getUser?.()?.nickname
+        if (username) body.set('username', username)
+      }
       images.forEach((file) => body.append('images', file))
       if (video) body.set('video', video)
       const response = await feedbackFetch(
@@ -426,6 +429,9 @@ export function FeedbackSheet({
         </div>
 
         <form className="gm-feedback-form" onSubmit={submit}>
+          <p className="text-[11px] leading-snug text-g-muted mb-1">
+            提交后将发送：反馈正文、联系邮箱、图片与视频（以及可选的 uTools 昵称）至 feedback-api.cooool.top，仅用于处理你的反馈。
+          </p>
           <GripTextarea
             className="gm-id-textarea gm-feedback-textarea"
             paint={gripPaint.accent}
@@ -454,6 +460,15 @@ export function FeedbackSheet({
               setContact(event.target.value)
             }}
           />
+          <label className="flex items-center gap-1.5 text-xs text-g-muted select-none cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeNickname}
+              disabled={sending}
+              onChange={(event) => setIncludeNickname(event.target.checked)}
+            />
+            <span>附带我的 uTools 昵称</span>
+          </label>
 
           {images.length > 0 || video ? (
             <div className="gm-feedback-files">

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type * as React from 'react'
 import { Ico } from './icon'
 import { useFeedbackUnread } from '@/lib/feedback'
-import { isTelemetryEnabled, setTelemetryEnabled, subscribeTelemetry, telemetryPreview } from '@/lib/telemetry'
+import { isTelemetryEnabled, setTelemetryEnabled, subscribeTelemetry, TELEMETRY_DISCLOSURE, telemetryPreview } from '@/lib/telemetry'
 import { type ViewMode, type Theme, type ThemePref } from './homeTypes'
 import { SettingsGeneral } from './SettingsGeneral'
 import { SettingsDisplay } from './SettingsDisplay'
@@ -151,7 +151,7 @@ export function SettingsPrivacy() {
           <div className="set-row">
             <div>
               <div className="rt">发送匿名使用统计</div>
-              <div className="rd">只统计功能使用次数和报错类型，不含任何书签、分组或搜索词等内容，关闭后会删除匿名编号</div>
+              <div className="rd">{TELEMETRY_DISCLOSURE.purpose}（发送至 {TELEMETRY_DISCLOSURE.host}）。{TELEMETRY_DISCLOSURE.never}。</div>
             </div>
             <button
               type="button"

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Bookmark, BookmarkLocation } from '@/types/bookmark'
 import { checkFeedbackUnread } from '@/lib/feedback'
+import { needsTelemetryConsent, setTelemetryEnabled, TELEMETRY_DISCLOSURE } from '@/lib/telemetry'
 import { useBookmarkStore } from '@/stores/bookmark'
 import { getBookmarkContentVersion } from '@/stores/bookmark/selection-actions'
 import { useSettingsStore } from '@/stores/settings'
@@ -573,6 +574,7 @@ export default function HomePage() {
     .join(' ')
 
   const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [telemetryConsentOpen, setTelemetryConsentOpen] = useState(() => needsTelemetryConsent())
   const openFeedback = useCallback(() => setFeedbackOpen(true), [])
 
   useEffect(() => {
@@ -737,6 +739,44 @@ export default function HomePage() {
             onOpenFeedback={() => setFeedbackOpen(true)}
           />
         {feedbackOpen ? <FeedbackSheet onClose={() => setFeedbackOpen(false)} onSuccess={() => fireToast('已收到')} /> : null}
+        {telemetryConsentOpen ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-labelledby="gm-telemetry-title">
+            <div className="w-full max-w-md rounded-xl bg-g-surface p-5 shadow-xl border border-g-border text-g-text">
+              <h3 id="gm-telemetry-title" className="text-base font-semibold mb-2">匿名使用统计说明</h3>
+              <p className="text-xs text-g-muted mb-2">{TELEMETRY_DISCLOSURE.purpose}（发送至 {TELEMETRY_DISCLOSURE.host}）。</p>
+              <ul className="text-xs text-g-muted list-disc pl-4 space-y-1 mb-2">
+                {TELEMETRY_DISCLOSURE.fields.map((field) => (
+                  <li key={field}>{field}</li>
+                ))}
+              </ul>
+              <p className="text-xs text-g-muted mb-1">{TELEMETRY_DISCLOSURE.never}。</p>
+              <p className="text-xs text-g-muted mb-4">{TELEMETRY_DISCLOSURE.where}。</p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  className="btn btn-outline"
+                  onClick={() => {
+                    setTelemetryEnabled(false)
+                    setTelemetryConsentOpen(false)
+                  }}
+                >
+                  不开启
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setTelemetryEnabled(true)
+                    setTelemetryConsentOpen(false)
+                  }}
+                >
+                  同意并开启
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         {/* ---------- Add/Edit wizard (沉浸式三步) ---------- */}
         {screen === 'add' && <AddBookmarkWizard key={`wiz-${formKey}`} editItem={formEditItem} onBack={backToList} />}

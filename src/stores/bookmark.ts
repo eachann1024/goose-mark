@@ -10,7 +10,6 @@ import { createInitialState } from './bookmark/common'
 import { createBookmarkPersistence } from './bookmark/persistence'
 import { createSelectionActions } from './bookmark/selection-actions'
 import { createSnapshotActions } from './bookmark/snapshot-actions'
-import { createShareActions } from './bookmark/share-actions'
 import { createGroupActions } from './bookmark/group-actions'
 import { createSubgroupActions } from './bookmark/subgroup-actions'
 import { createSubgroupMoveActions } from './bookmark/subgroup-move-actions'
@@ -39,7 +38,17 @@ export const useBookmarkStore = createSelectorStore<BookmarkStore>((rawSet, get)
 
   const createSelectionActionsInstance = createSelectionActions(set, get)
   const createSnapshotActionsInstance = createSnapshotActions(set, get)
-  const createShareActionsInstance = createShareActions(get)
+  const noop = () => {}
+  const noopArr = () => [] as string[]
+  const createShareActionsInstance = {
+    getShareIdsFromLocations: noopArr,
+    getShareIdsFromSubGroup: noopArr,
+    getShareIdsFromGroup: noopArr,
+    scheduleBookmarkSync: noop,
+    scheduleGroupSync: noop,
+    scheduleSubGroupSync: noop,
+    syncAllSharedEntities: noop
+  }
   const createGroupActionsInstance = createGroupActions(get, commit)
   const createSubgroupActionsInstance = createSubgroupActions(get, commit)
   const createSubgroupMoveActionsInstance = createSubgroupMoveActions(get, commit)

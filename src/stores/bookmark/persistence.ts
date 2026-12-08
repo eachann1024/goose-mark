@@ -53,12 +53,14 @@ export function createBookmarkPersistence(runtime: BookmarkPersistenceRuntime, s
   const persistSelection = () => {
     if (selectionTimer) clearTimeout(selectionTimer)
     selectionTimer = null
-    if (!isUToolsDbAvailable()) return
+    if (typeof window === 'undefined' || !window.localStorage) return
     const { activeGroupId, activeSubGroupId } = store.getState()
     const value = JSON.stringify({ activeGroupId, activeSubGroupId })
     if (value === lastSelection) return
-    if (utoolsStorage.setItem(BOOKMARK_SELECTION_KEY, value) === false) return
-    if (getPersistentItem(BOOKMARK_SELECTION_KEY) === value) lastSelection = value
+    try {
+      window.localStorage.setItem(BOOKMARK_SELECTION_KEY, value)
+      lastSelection = value
+    } catch {}
   }
   const loadStableSnapshot = async (allowIncomplete = false) => {
     for (let attempt = 0; ; attempt++) {
@@ -475,7 +477,7 @@ export function createBookmarkPersistence(runtime: BookmarkPersistenceRuntime, s
         )
       } else {
         try {
-          const raw = getPersistentItem(BOOKMARK_SELECTION_KEY)
+          const raw = typeof window !== 'undefined' ? window.localStorage?.getItem?.(BOOKMARK_SELECTION_KEY) : null
           if (raw) {
             const saved = JSON.parse(raw)
             const group = store.getState().groups.find(g => g.id === saved?.activeGroupId)
@@ -573,6 +575,31 @@ export function createBookmarkPersistence(runtime: BookmarkPersistenceRuntime, s
           drainBookmarkPersistQueueInBackground()
         }
       }
+      void (async () => {
+        try {
+          const db = window.utools?.db
+          if (!db) return
+          for (const legacyId of ['gm:storage:goose-marks.sync-state', 'gm:storage:goose-marks.bookmark-selection']) {
+            try {
+              const doc = db.promises?.get ? await db.promises.get(legacyId) : db.get?.(legacyId)
+              if (doc) {
+                if (db.promises?.remove) await db.promises.remove(legacyId)
+                else db.remove?.(legacyId)
+              }
+            } catch {}
+          }
+          const iconDocs = db.promises?.allDocs ? await db.promises.allDocs('gm:icon/') : db.allDocs?.('gm:icon/')
+          if (Array.isArray(iconDocs)) {
+            for (const doc of iconDocs) {
+              if (!doc?._id) continue
+              try {
+                if (db.promises?.remove) await db.promises.remove(doc._id)
+                else db.remove?.(doc._id)
+              } catch {}
+            }
+          }
+        } catch {}
+      })()
       window.utools?.onDbPull?.((docs) => {
         if (docs.some(doc => doc._id?.startsWith('gm:bookmark:') || doc._id?.startsWith('gm:group:') || doc._id?.startsWith('gm:icon/') || doc._id === 'gm:meta:bookmark')) {
           void refreshBookmarkSnapshot()

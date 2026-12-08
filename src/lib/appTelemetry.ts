@@ -4,7 +4,6 @@ import {
   flush,
   initTelemetry,
   track,
-  type TelemetryStorage,
 } from './telemetry'
 import { getDbStorage } from './utoolsDb'
 
@@ -81,13 +80,13 @@ export function initAppTelemetry() {
   }
 
   const version = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0'
-  const dbStorage = getDbStorage()
-  const storage: TelemetryStorage | undefined = dbStorage ?? undefined
+  try {
+    getDbStorage()?.removeItem('goose:telemetry:v1')
+  } catch {}
 
   initTelemetry({
     project: 'mark',
     version,
-    storage,
     theme: readTheme,
     osVersion: readOsVersion,
     arch: readArch,

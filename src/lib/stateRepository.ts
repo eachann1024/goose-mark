@@ -240,32 +240,27 @@ const bytesToDataUrl = (bytes: Uint8Array, mimeType: string): string => {
   return `data:${mimeType};base64,${btoa(binary)}`
 }
 
-const CONTENT_ADDRESSED_ICON_RE = /^gm:icon\/[a-f0-9]{64}\./
+const CONTENT_ADDRESSED_ICON_RE = /^gm:icon\/([a-f0-9]{64})\.([a-z0-9]+)$/i
 
 const readAttachmentAsDataUrl = async (attachmentId: string): Promise<string | null> => {
-  const cacheable = CONTENT_ADDRESSED_ICON_RE.test(attachmentId)
-  if (cacheable) {
-    const cached = attachmentDataUrlCache.get(attachmentId)
-    if (cached) return cached
-    const inflight = attachmentReadInFlight.get(attachmentId)
-    if (inflight) return inflight
-  }
+  const match = CONTENT_ADDRESSED_ICON_RE.exec(attachmentId)
+  if (!match) return null
+  const [, sha256, ext] = match
+  const cached = attachmentDataUrlCache.get(attachmentId)
+  if (cached) return cached
+  const inflight = attachmentReadInFlight.get(attachmentId)
+  if (inflight) return inflight
 
   const task = (async () => {
-    const bytes = await getAttachmentAsync(attachmentId)
+    const iconCache = typeof window !== 'undefined' ? window.__gooseIconCache : undefined
+    const bytes = iconCache ? await iconCache.read(sha256, ext) : null
     if (!bytes) return null
-    const mimeType =
-      inferExactMimeTypeFromAttachmentId(attachmentId) ||
-      (await getAttachmentTypeAsync(attachmentId)) ||
-      'image/png'
+    const mimeType = inferExactMimeTypeFromAttachmentId(attachmentId) || 'image/png'
     const dataUrl = bytesToDataUrl(bytes, mimeType)
-    if (cacheable) {
-      attachmentDataUrlCache.set(attachmentId, dataUrl)
-    }
+    attachmentDataUrlCache.set(attachmentId, dataUrl)
     return dataUrl
   })()
 
-  if (!cacheable) return task
   attachmentReadInFlight.set(attachmentId, task)
   try {
     return await task
@@ -316,12 +311,14 @@ const persistDataUrlAsAttachment = async (dataUrl: string): Promise<string | nul
   const hash = await sha256Hex(arrayBuffer)
   const ext = getExtensionFromMimeType(blob.type || getMimeTypeFromDataUrl(dataUrl) || 'image/png')
   const attachmentId = `${ICON_ATTACHMENT_PREFIX}${hash}.${ext}`
+  const iconCache = typeof window !== 'undefined' ? window.__gooseIconCache : undefined
+  if (!iconCache) return null
 
-  const existingAttachment = await getAttachmentAsync(attachmentId)
-  if (!existingAttachment) {
-    const result = await postAttachmentAsync(attachmentId, new Uint8Array(arrayBuffer), blob.type || 'image/png')
-    if (!result.ok) {
-      console.error('[stateRepository] 保存图标 attachment 失败:', attachmentId, result.error)
+  const existing = await iconCache.read(hash, ext)
+  if (!existing) {
+    const ok = await iconCache.write(hash, ext, new Uint8Array(arrayBuffer))
+    if (!ok) {
+      console.error('[stateRepository] 保存图标到本地目录失败:', attachmentId)
       return null
     }
   }
