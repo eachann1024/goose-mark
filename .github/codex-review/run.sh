@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 经 Tailscale 用 Mac 上的 Magpie（OpenAI 兼容 /v1）审核 PR diff。
-# Codex CLI 0.159.2 走 Responses API。先用 group/grok，失败再用 r/codex/gpt-6.2-sol。
+# Codex CLI 0.159.2 走 Responses API。先用 group/low，失败再用 r/codex/gpt-6.2-sol。
 # 不使用 ChatGPT 登录，不写 auth.json，也不读取 CODEX_AUTH_JSON。不执行 PR 里的脚本。
 set -euo pipefail
 
@@ -54,7 +54,7 @@ rm -f "$review_codex_home/auth.json"
 write_config() {
   local model="$1"
   case "$model" in
-    group/grok|r/codex/gpt-6.2-sol) ;;
+    group/low|group/grok|r/codex/gpt-6.2-sol) ;;
     *)
       echo "未知审核模型：${model}" >&2
       return 1
@@ -172,12 +172,12 @@ print()
 PARSE
 }
 
-if review_once "group/grok" && parse_review; then
+if review_once "group/low" && parse_review; then
   exit 0
 fi
-echo "主模型 group/grok 审核失败，改用 r/codex/gpt-6.2-sol。" >&2
+echo "主模型 group/low 审核失败，改用 r/codex/gpt-6.2-sol。" >&2
 if review_once "r/codex/gpt-6.2-sol" && parse_review; then
   exit 0
 fi
-echo "Magpie 审核失败（group/grok 与 r/codex/gpt-6.2-sol），AI 审核已停止。没有 ChatGPT 回退。" >&2
+echo "Magpie 审核失败（group/low 与 r/codex/gpt-6.2-sol），AI 审核已停止。没有 ChatGPT 回退。" >&2
 exit 1
