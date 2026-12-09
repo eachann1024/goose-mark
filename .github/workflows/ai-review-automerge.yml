@@ -1,10 +1,8 @@
-# AI 审核使用 Codex CLI，经 Tailscale 连接 Mac 上的 Magpie（OpenAI 兼容 /v1）。
-# 主模型 group/grok，失败后改用 r/codex/gpt-6.2-sol。不使用 ChatGPT 登录，没有 CODEX_AUTH_JSON。
-# 跑 Codex 的 job 使用 environment: release-notes。TS_OAUTH_CLIENT_ID、TS_AUDIENCE 与 Mac Magpie 内网地址均存在该环境 Secrets 中。
-# 只探测 Mac Magpie（Tailscale 内网）。Magpie 不可达时直接失败，不回退到 ChatGPT。
-# 审核只读默认分支脚本和 PR diff，不执行 PR 代码；沿用原自动合并闸门。
+# AI 审核使用 Codex CLI，经 Cloudflare Workers VPC 网关（https://ci-ai.cooool.top/v1）调用 VPS Magpie group/low。
+# 通过 GitHub Actions OIDC（id-token: write）免密钥鉴权，无需 Tailscale，也无需仓库/环境 Secret。
+# 审核与合并闸门始终只检出默认分支的可信脚本，不执行 PR 代码。
+# 使用 pull_request 事件（仅限仓库主人 eachann1024 的同仓库 PR），避开公开仓 pull_request_target 默认拦截，fork PR 不进入本任务。
 # workflow_dispatch 仅验收审核结果，不触发合并、评论或标签。
-# 审核异常或输出不合法时失败，自动合并仍按原规则拦截。
 
 name: AI review & auto-merge
 
@@ -15,7 +13,7 @@ on:
         description: '同仓库 PR 编号（只读验收，可选已关闭 PR）'
         required: true
         type: string
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review, labeled]
 
 permissions: {}
@@ -37,91 +35,35 @@ env:
 jobs:
   review:
     name: ai-review
-    # 只审同仓库分支、作者是仓库主人的非草稿 PR（作者名与 env.ALLOWED_AUTHORS 保持一致）；labeled 事件只在加的是自动合并标签时才触发
     if: >-
-      github.event_name == 'pull_request_target' &&
+      github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login == 'eachann1024' &&
+      github.actor == 'eachann1024' &&
       github.event.pull_request.draft == false &&
       (github.event.action != 'labeled' || github.event.label.name == 'bot-automerge')
     runs-on: ubuntu-24.04
-    environment: release-notes
     timeout-minutes: 20
     permissions:
       contents: read
+      id-token: write
       issues: write
       pull-requests: write
-      id-token: write
     steps:
-      - name: Checkout review script from default branch
+      - name: Checkout trusted review script from default branch
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - name: Detect Tailscale OAuth
-        id: tailscale
-        env:
-          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          TS_AUDIENCE: ${{ secrets.TS_AUDIENCE }}
-        run: |
-          if [ -n "${TS_OAUTH_CLIENT_ID}" ] && [ -n "${TS_AUDIENCE}" ]; then
-            echo "join=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "join=false" >> "$GITHUB_OUTPUT"
-            echo "release-notes 环境未配置 TS_OAUTH_CLIENT_ID 或 TS_AUDIENCE，跳过 Tailscale 接入。" >&2
-          fi
-      - name: Join Tailscale
-        if: steps.tailscale.outputs.join == 'true'
-        continue-on-error: true
-        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          audience: ${{ secrets.TS_AUDIENCE }}
-          tags: tag:ci-release-notes
-          version: 1.104.4
-          ping: ${{ secrets.MAC_MAGPIE_HOST }}
-          timeout: 1m
-          retry: 2
-          args: --shields-up
-      - name: Check Mac Magpie
-        id: magpie
-        env:
-          MAGPIE_BASE_URL: ${{ secrets.MAC_MAGPIE_BASE_URL }}
-        run: |
-          python3 - <<'PY'
-          import os, socket, sys
-          from urllib.parse import urlparse
-          raw = (os.environ.get("MAGPIE_BASE_URL") or "").strip()
-          u = urlparse(raw)
-          host, port = u.hostname or "", u.port
-          if not host or not port:
-              print("未配置合法的 MAC_MAGPIE_BASE_URL，AI 审核已停止。没有 ChatGPT 回退。", file=sys.stderr)
-              raise SystemExit(1)
-          sock = socket.socket()
-          sock.settimeout(10)
-          try:
-              sock.connect((host, port))
-          except OSError as exc:
-              print("Mac 上的 Magpie 不可达，AI 审核已停止。没有 ChatGPT 回退。", file=sys.stderr)
-              print(f"连接失败：{exc}", file=sys.stderr)
-              raise SystemExit(1)
-          finally:
-              sock.close()
-          print("Mac Magpie 可达")
-          PY
-          echo "reachable=true" >> "$GITHUB_OUTPUT"
-      - name: Codex review (Mac Magpie)
+      - name: Codex review (VPS Magpie group/low via OIDC)
         id: pragent
         env:
-          MAGPIE_BASE_URL: ${{ secrets.MAC_MAGPIE_BASE_URL }}
-          MAC_MAGPIE_REACHABLE: ${{ steps.magpie.outputs.reachable }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           bash .github/codex-review/run.sh > "$RUNNER_TEMP/gate-review.json"
-      # 审核结果走产物传递：job output 会被多行 Secret 的按行掩码误判为含密钥而整段丢弃。
       - name: Upload review result
         uses: actions/upload-artifact@v4
         with:
@@ -129,18 +71,15 @@ jobs:
           path: ${{ runner.temp }}/gate-review.json
           if-no-files-found: error
 
-
   validate:
     name: ai-review-validation
-    # 手动验收仅生成审核结果；不调用合并闸门、不写评论或标签。
-    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: github.event_name == 'workflow_dispatch' && github.actor == 'eachann1024'
     runs-on: ubuntu-24.04
-    environment: release-notes
     timeout-minutes: 20
     permissions:
       contents: read
-      pull-requests: read
       id-token: write
+      pull-requests: read
     steps:
       - name: Checkout trusted review script
         uses: actions/checkout@v4
@@ -168,62 +107,8 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
               output.write(f'sha={sha}\n')
           PY
-      - name: Detect Tailscale OAuth
-        id: tailscale
+      - name: Validate Codex review (VPS Magpie group/low via OIDC)
         env:
-          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          TS_AUDIENCE: ${{ secrets.TS_AUDIENCE }}
-        run: |
-          if [ -n "${TS_OAUTH_CLIENT_ID}" ] && [ -n "${TS_AUDIENCE}" ]; then
-            echo "join=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "join=false" >> "$GITHUB_OUTPUT"
-            echo "release-notes 环境未配置 TS_OAUTH_CLIENT_ID 或 TS_AUDIENCE，跳过 Tailscale 接入。" >&2
-          fi
-      - name: Join Tailscale
-        if: steps.tailscale.outputs.join == 'true'
-        continue-on-error: true
-        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          audience: ${{ secrets.TS_AUDIENCE }}
-          tags: tag:ci-release-notes
-          version: 1.104.4
-          ping: ${{ secrets.MAC_MAGPIE_HOST }}
-          timeout: 1m
-          retry: 2
-          args: --shields-up
-      - name: Check Mac Magpie
-        id: magpie
-        env:
-          MAGPIE_BASE_URL: ${{ secrets.MAC_MAGPIE_BASE_URL }}
-        run: |
-          python3 - <<'PY'
-          import os, socket, sys
-          from urllib.parse import urlparse
-          raw = (os.environ.get("MAGPIE_BASE_URL") or "").strip()
-          u = urlparse(raw)
-          host, port = u.hostname or "", u.port
-          if not host or not port:
-              print("未配置合法的 MAC_MAGPIE_BASE_URL，AI 审核已停止。没有 ChatGPT 回退。", file=sys.stderr)
-              raise SystemExit(1)
-          sock = socket.socket()
-          sock.settimeout(10)
-          try:
-              sock.connect((host, port))
-          except OSError as exc:
-              print("Mac 上的 Magpie 不可达，AI 审核已停止。没有 ChatGPT 回退。", file=sys.stderr)
-              print(f"连接失败：{exc}", file=sys.stderr)
-              raise SystemExit(1)
-          finally:
-              sock.close()
-          print("Mac Magpie 可达")
-          PY
-          echo "reachable=true" >> "$GITHUB_OUTPUT"
-      - name: Validate Codex review (read-only)
-        env:
-          MAGPIE_BASE_URL: ${{ secrets.MAC_MAGPIE_BASE_URL }}
-          MAC_MAGPIE_REACHABLE: ${{ steps.magpie.outputs.reachable }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR: ${{ inputs.pr_number }}
