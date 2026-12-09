@@ -25,7 +25,7 @@ export default function HelpAboutDialog({ open, onClose, onToast, onOpenPrivacy 
   if (!open) return null
 
   const copyEmail = () => {
-    const email = 'each1026@gmail.com'
+    const email = 'feedback@cooool.top'
     navigator.clipboard.writeText(email).then(() => {
       onToast(`邮箱已复制：${email}`)
     }).catch(() => {
@@ -111,7 +111,7 @@ export default function HelpAboutDialog({ open, onClose, onToast, onOpenPrivacy 
               <div className="help-kv">
                 <span>反馈邮箱</span>
                 <button className="help-email" onClick={copyEmail}>
-                  each1026@gmail.com
+                  feedback@cooool.top
                   <svg className="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: '13px', height: '13px', marginLeft: '4px' }}>
                     <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
                     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
