@@ -1,7 +1,7 @@
 # AI 审核使用 Codex CLI，经 Tailscale 连接 Mac 上的 Magpie（OpenAI 兼容 /v1）。
 # 主模型 group/grok，失败后改用 r/codex/gpt-6.2-sol。不使用 ChatGPT 登录，没有 CODEX_AUTH_JSON。
-# 跑 Codex 的 job 使用 environment: release-notes。TS_OAUTH_CLIENT_ID 与 TS_AUDIENCE 要在该环境单独配置。
-# 只探测 Mac 100.118.27.43:3425。Magpie 不可达时直接失败，不回退到 ChatGPT。
+# 跑 Codex 的 job 使用 environment: release-notes。TS_OAUTH_CLIENT_ID、TS_AUDIENCE 与 Mac Magpie 内网地址均存在该环境 Secrets 中。
+# 只探测 Mac Magpie（Tailscale 内网）。Magpie 不可达时直接失败，不回退到 ChatGPT。
 # 审核只读默认分支脚本和 PR diff，不执行 PR 代码；沿用原自动合并闸门。
 # workflow_dispatch 仅验收审核结果，不触发合并、评论或标签。
 # 审核异常或输出不合法时失败，自动合并仍按原规则拦截。
@@ -79,36 +79,41 @@ jobs:
           audience: ${{ secrets.TS_AUDIENCE }}
           tags: tag:ci-release-notes
           version: 1.104.4
-          ping: 100.118.27.43
+          ping: ${{ secrets.MAC_MAGPIE_HOST }}
           timeout: 1m
           retry: 2
           args: --shields-up
       - name: Check Mac Magpie
         id: magpie
+        env:
+          MAGPIE_BASE_URL: ${{ secrets.MAC_MAGPIE_BASE_URL }}
         run: |
           python3 - <<'PY'
-          import socket, sys
-          host, port = "100.118.27.43", 3425
+          import os, socket, sys
+          from urllib.parse import urlparse
+          raw = (os.environ.get("MAGPIE_BASE_URL") or "").strip()
+          u = urlparse(raw)
+          host, port = u.hostname or "", u.port
+          if not host or not port:
+              print("未配置合法的 MAC_MAGPIE_BASE_URL，AI 审核已停止。没有 ChatGPT 回退。", file=sys.stderr)
+              raise SystemExit(1)
           sock = socket.socket()
           sock.settimeout(10)
           try:
               sock.connect((host, port))
           except OSError as exc:
-              print(
-                  f"Mac 上的 Magpie（{host}:{port}）不可达，AI 审核已停止。没有 ChatGPT 回退。",
-                  file=sys.stderr,
-              )
+              print("Mac 上的 Magpie 不可达，AI 审核已停止。没有 ChatGPT 回退。", file=sys.stderr)
               print(f"连接失败：{exc}", file=sys.stderr)
               raise SystemExit(1)
           finally:
               sock.close()
-          print(f"Mac Magpie {host}:{port} 可达")
+          print("Mac Magpie 可达")
           PY
           echo "reachable=true" >> "$GITHUB_OUTPUT"
       - name: Codex review (Mac Magpie)
         id: pragent
         env:
-          MAGPIE_BASE_URL: http://100.118.27.43:3425/v1
+          MAGPIE_BASE_URL: ${{ secrets.MAC_MAGPIE_BASE_URL }}
           MAC_MAGPIE_REACHABLE: ${{ steps.magpie.outputs.reachable }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -184,35 +189,40 @@ jobs:
           audience: ${{ secrets.TS_AUDIENCE }}
           tags: tag:ci-release-notes
           version: 1.104.4
-          ping: 100.118.27.43
+          ping: ${{ secrets.MAC_MAGPIE_HOST }}
           timeout: 1m
           retry: 2
           args: --shields-up
       - name: Check Mac Magpie
         id: magpie
+        env:
+          MAGPIE_BASE_URL: ${{ secrets.MAC_MAGPIE_BASE_URL }}
         run: |
           python3 - <<'PY'
-          import socket, sys
-          host, port = "100.118.27.43", 3425
+          import os, socket, sys
+          from urllib.parse import urlparse
+          raw = (os.environ.get("MAGPIE_BASE_URL") or "").strip()
+          u = urlparse(raw)
+          host, port = u.hostname or "", u.port
+          if not host or not port:
+              print("未配置合法的 MAC_MAGPIE_BASE_URL，AI 审核已停止。没有 ChatGPT 回退。", file=sys.stderr)
+              raise SystemExit(1)
           sock = socket.socket()
           sock.settimeout(10)
           try:
               sock.connect((host, port))
           except OSError as exc:
-              print(
-                  f"Mac 上的 Magpie（{host}:{port}）不可达，AI 审核已停止。没有 ChatGPT 回退。",
-                  file=sys.stderr,
-              )
+              print("Mac 上的 Magpie 不可达，AI 审核已停止。没有 ChatGPT 回退。", file=sys.stderr)
               print(f"连接失败：{exc}", file=sys.stderr)
               raise SystemExit(1)
           finally:
               sock.close()
-          print(f"Mac Magpie {host}:{port} 可达")
+          print("Mac Magpie 可达")
           PY
           echo "reachable=true" >> "$GITHUB_OUTPUT"
       - name: Validate Codex review (read-only)
         env:
-          MAGPIE_BASE_URL: http://100.118.27.43:3425/v1
+          MAGPIE_BASE_URL: ${{ secrets.MAC_MAGPIE_BASE_URL }}
           MAC_MAGPIE_REACHABLE: ${{ steps.magpie.outputs.reachable }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}

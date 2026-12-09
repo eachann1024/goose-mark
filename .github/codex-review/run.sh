@@ -4,18 +4,30 @@
 # 不使用 ChatGPT 登录，不写 auth.json，也不读取 CODEX_AUTH_JSON。不执行 PR 里的脚本。
 set -euo pipefail
 
-magpie_host="100.118.27.43"
-magpie_port="3425"
-magpie_base_url="http://${magpie_host}:${magpie_port}/v1"
-
 if [ "${MAC_MAGPIE_REACHABLE:-}" != "true" ]; then
-  echo "Mac 上的 Magpie（${magpie_host}:${magpie_port}）不可达，AI 审核已停止。没有 ChatGPT 回退。" >&2
+  echo "Mac 上的 Magpie 不可达，AI 审核已停止。没有 ChatGPT 回退。" >&2
   exit 1
 fi
-if [ "${MAGPIE_BASE_URL:-}" != "$magpie_base_url" ]; then
-  echo "MAGPIE_BASE_URL 不是 Mac Tailscale 上的 Magpie，AI 审核已停止。没有 ChatGPT 回退。" >&2
+
+parsed="$(python3 - <<'PY'
+import ipaddress, os, sys
+from urllib.parse import urlparse
+raw = (os.environ.get("MAGPIE_BASE_URL") or "").strip().rstrip("/")
+u = urlparse(raw)
+if u.scheme != "http" or not u.hostname or not u.port or u.username or u.password or u.query or u.fragment:
+    raise SystemExit(1)
+if u.path not in ("", "/v1"):
+    raise SystemExit(1)
+ip = ipaddress.ip_address(u.hostname)
+if ip not in ipaddress.ip_network("100.64.0.0/10"):
+    raise SystemExit(1)
+print(f"{u.hostname} {u.port} http://{u.hostname}:{u.port}/v1")
+PY
+)" || {
+  echo "MAGPIE_BASE_URL 不是合法的 Tailscale 内网 Magpie 地址，AI 审核已停止。没有 ChatGPT 回退。" >&2
   exit 1
-fi
+}
+read -r magpie_host magpie_port magpie_base_url <<< "$parsed"
 
 python3 - "$magpie_host" "$magpie_port" <<'PY'
 import socket, sys
@@ -25,7 +37,7 @@ sock.settimeout(10)
 try:
     sock.connect((host, port))
 except OSError as exc:
-    print(f"Mac 上的 Magpie（{host}:{port}）不可达，AI 审核已停止。没有 ChatGPT 回退。", file=sys.stderr)
+    print("Mac 上的 Magpie 不可达，AI 审核已停止。没有 ChatGPT 回退。", file=sys.stderr)
     print(f"连接失败：{exc}", file=sys.stderr)
     raise SystemExit(1)
 finally:
