@@ -403,6 +403,11 @@ export function FeedbackSheet({
                 }}
                 className={`gm-feedback-msg ${entry.role === 'user' ? 'is-user' : 'is-admin'}`}
               >
+                {entry.recalled ? (
+                  <p className="w-full text-center text-[11px] leading-snug text-g-muted">
+                    开发者撤回了一条消息
+                  </p>
+                ) : (
                 <div
                   className={`gm-feedback-bubble ${entry.role === 'user' ? 'is-user' : 'is-admin'}`}
                 >
@@ -423,6 +428,7 @@ export function FeedbackSheet({
                     />
                   ))}
                 </div>
+                )}
               </div>
             ))
           )}
