@@ -35,7 +35,7 @@ jobs:
       commit: ${{ steps.prepare.outputs.commit }}
       tag: ${{ steps.prepare.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
@@ -72,14 +72,14 @@ jobs:
           fi
       - name: Setup Node 22 fallback
         if: steps.prepare.outputs.build == 'true' && steps.node.outputs.found != 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
       - uses: oven-sh/setup-bun@v2
         if: steps.prepare.outputs.build == 'true'
         with:
           bun-version: '1.3.14'
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         if: steps.prepare.outputs.build == 'true'
         with:
           path: ~/.bun/install/cache
@@ -126,7 +126,7 @@ jobs:
       - name: Package independent plugin directories
         if: steps.prepare.outputs.build == 'true'
         run: python3 .github/scripts/stable-release.py package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.prepare.outputs.build == 'true'
         with:
           name: stable-release-${{ github.sha }}
@@ -146,12 +146,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.build.outputs.commit }}
           fetch-depth: 1
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: stable-release-${{ github.sha }}
           path: .stable-release/
