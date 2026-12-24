@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import type { BookmarkLocation } from '@/types/bookmark'
 import { useBookmarkStore, TRASH_GROUP_ID } from '@/stores/bookmark'
 import { cn } from '@/lib/utils'
@@ -146,7 +146,6 @@ export function CategoryMultiSelect({
                   disabled={readonly}
                   onClick={() => choose(currentGroup.id, sub.id)}
                 >
-                  {selected && <Check className="lucide cat-ms-chip-ck" strokeWidth={2.6} />}
                   <span className="cat-ms-chip-label">{sub.name}</span>
                 </button>
               )

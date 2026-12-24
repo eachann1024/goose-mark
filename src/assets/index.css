@@ -29,6 +29,7 @@
   --color-g-accent-hover: var(--accent-hover);
   --color-g-accent-subtle: var(--accent-subtle);
   --color-g-accent-fg: var(--accent-fg);
+  --color-g-accent-text: var(--accent-text);
   --color-g-ai: var(--ai);
   --color-g-ai-subtle: var(--ai-subtle);
   --color-g-ai-bright: var(--ai-bright);
@@ -776,7 +777,9 @@ input[type="number"] {
   height: 34px;
 }
 .goose-home .gm-item:hover { @apply bg-g-surface; }
-.goose-home .gm-item.on { @apply bg-g-surface-hover font-medium; }
+.goose-home .gm-item.on { @apply bg-g-accent-subtle font-medium; }
+.goose-home .gm-item.on .gm-item-name,
+.goose-home .gm-item.on .gm-item-badge { @apply text-g-accent-text; }
 
 .goose-home .gm-item-name {
   @apply flex-1 text-[13px] text-g-fg whitespace-nowrap overflow-hidden text-ellipsis;
