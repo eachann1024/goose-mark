@@ -289,6 +289,16 @@ export const removeDoc = (id: string): UToolsDbResult => {
   }
 }
 
+export const removeDocAsync = async (id: string): Promise<UToolsDbResult> => {
+  const db = getUtoolsApi()?.db
+  if (!db?.promises?.remove) return removeDoc(id)
+  try {
+    return normalizeDbResult(id, await db.promises.remove(id))
+  } catch (error) {
+    return { ok: false, id, error }
+  }
+}
+
 export const postAttachment = (id: string, data: Uint8Array, type: string): UToolsDbResult => {
   const db = getUtoolsApi()?.db
   if (!db?.postAttachment) return { ok: false, id, error: 'uTools attachment unavailable' }

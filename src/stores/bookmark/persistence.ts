@@ -1,5 +1,5 @@
 import { patchBookmarksWithBuiltinSeedIcons } from '@/stores/bookmarkSeed'
-import { emitStorageSync, isUToolsDbAvailable } from '@/lib/utoolsDb'
+import { allDocsAsync, emitStorageSync, getDocAsync, isUToolsDbAvailable, removeDocAsync } from '@/lib/utoolsDb'
 import { clearBookmarkBootCache, flushBookmarkBootCacheSync, readBookmarkBootCache, scheduleBookmarkBootCacheWrite } from '@/lib/bootSnapshotCache'
 import { BookmarkAccountChangedError, BookmarkSyncConflictError, isBookmarkMigrationPending, loadBookmarkSnapshot, saveBookmarkSnapshot, saveBookmarkSnapshotSync, warmAttachmentDataUrlCache, type BookmarkSnapshot } from '@/lib/stateRepository'
 import { assertBookmarkIntegrity, BookmarkDataPendingError, migrateLegacyBookmarkLocations } from '@/lib/bookmarkIntegrity'
@@ -577,26 +577,13 @@ export function createBookmarkPersistence(runtime: BookmarkPersistenceRuntime, s
       }
       void (async () => {
         try {
-          const db = window.utools?.db
-          if (!db) return
+          if (!isUToolsDbAvailable()) return
           for (const legacyId of ['gm:storage:goose-marks.sync-state', 'gm:storage:goose-marks.bookmark-selection']) {
-            try {
-              const doc = db.promises?.get ? await db.promises.get(legacyId) : db.get?.(legacyId)
-              if (doc) {
-                if (db.promises?.remove) await db.promises.remove(legacyId)
-                else db.remove?.(legacyId)
-              }
-            } catch {}
+            if (await getDocAsync(legacyId)) await removeDocAsync(legacyId)
           }
-          const iconDocs = db.promises?.allDocs ? await db.promises.allDocs('gm:icon/') : db.allDocs?.('gm:icon/')
-          if (Array.isArray(iconDocs)) {
-            for (const doc of iconDocs) {
-              if (!doc?._id) continue
-              try {
-                if (db.promises?.remove) await db.promises.remove(doc._id)
-                else db.remove?.(doc._id)
-              } catch {}
-            }
+          const iconDocs = await allDocsAsync('gm:icon/')
+          for (const doc of iconDocs) {
+            if (doc?._id?.startsWith('gm:icon/')) await removeDocAsync(doc._id)
           }
         } catch {}
       })()
